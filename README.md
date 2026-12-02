@@ -50,6 +50,13 @@ SQL Server (T-SQL) · Python · Power BI and DAX · Git and GitHub
 Project charter, business questions, KPI dictionary, data quality profile and reconciliation, SQL pipeline, star-schema model, Python notebooks, Power BI report, management summary.
 
 
+## Project Status
+- [x] Phase 1: charter, business questions, KPI dictionary
+- [ ] Repository and environment setup
+- [ ] Data inspection and profiling
+- [ ] Cleaning, modelling and analysis
+- [ ] Power BI report and findings
+
 ## Reproducibility
 Prerequisites, data download steps and run order will be added as the project develops. Raw data must be downloaded from the source above into `data/raw/`.
 

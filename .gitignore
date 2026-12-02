@@ -1,0 +1,25 @@
+# Raw and processed data (not stored in the repo; see data/README.md)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.xlsx
+*.xls
+~$*
+
+# Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+.env
+
+# SQL Server backups and database files
+*.bak
+*.mdf
+*.ldf
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

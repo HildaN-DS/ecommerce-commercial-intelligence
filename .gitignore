@@ -27,3 +27,13 @@ Thumbs.db
 # Power BI
 *.pbix.tmp 
 *.pbit.tmp
+
+# Secrets & local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*
+*credential*
+db_config.*

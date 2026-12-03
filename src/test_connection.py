@@ -1,64 +1,238 @@
-"""Connectivity test: run from the project root with  python src/test_connection.py"""
+"""
+SQL Server connectivity and integration test.
+
+Run from the project root:
+    python src/test_connection.py
+"""
+
 import sys
 
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from db_connection import (DatabaseConfigError, DatabaseConnectionError,
-                           check_connection, get_engine)
+from db_connection import (
+    DatabaseConfigError,
+    DatabaseConnectionError,
+    check_connection,
+    explain_error,
+    get_engine,
+)
 
-EXPECTED_VERSION = "Microsoft SQL Server 2019"   # change if your server differs
-EXPECTED_DB = "EcommerceAnalytics"               # compared with DB_NAME(), not the .env value
-REQUIRED_SCHEMAS = ("raw", "clean", "analytics")
 
-results = []
+# ============================================================
+# 1. Test Configuration
+# ============================================================
+
+EXPECTED_DB = "EcommerceAnalytics"
+
+MIN_SQL_SERVER_MAJOR_VERSION = 15  # SQL Server 2019
+
+REQUIRED_SCHEMAS = (
+    "raw",
+    "clean",
+    "analytics",
+)
 
 
-def record(label: str, ok: bool, detail: str = "") -> None:
-    print(f"[{'PASS' if ok else 'FAIL'}] {label}" + (f" ({detail})" if detail else ""))
-    results.append(ok)
-
+# ============================================================
+# 2. Execute Connectivity Tests
+# ============================================================
 
 def main() -> int:
-    print("=" * 40)
-    print("ECOMMERCE ANALYTICS — CONNECTIVITY TEST")
-    print("=" * 40 + "\n")
+    """Execute integration tests and return an exit code."""
+
+    results = []
+    engine = None
+
+    def record(
+        label: str,
+        ok: bool,
+        detail: str = ""
+    ) -> None:
+        """Record and display an individual test result."""
+
+        status = "PASS" if ok else "FAIL"
+
+        message = f"[{status}] {label}"
+
+        if detail:
+            message += f" ({detail})"
+
+        print(message)
+
+        results.append(ok)
+
+    print("=" * 60)
+    print("ECOMMERCE ANALYTICS - CONNECTIVITY TEST")
+    print("=" * 60)
+    print()
 
     try:
+
+        # ----------------------------------------------------
+        # Test 1: Establish connection
+        # ----------------------------------------------------
+
         engine = get_engine()
+
         check_connection(engine)
-    except (DatabaseConfigError, DatabaseConnectionError) as exc:
-        record("SQL Server connection", False)
-        print(f"        {exc}\n\nRESULT: CONNECTIVITY TESTS FAILED")
-        return 1
-    record("SQL Server connection", True)
 
-    try:
+        record("SQL Server connection", True)
+
         with engine.connect() as conn:
-            record("SQL query execution", conn.execute(text("SELECT 1 + 1")).scalar() == 2)
 
-            version = conn.execute(text("SELECT @@VERSION")).scalar().splitlines()[0]
-            record("SQL Server version", EXPECTED_VERSION in version, version)
+            # ------------------------------------------------
+            # Test 2: Basic query execution
+            # ------------------------------------------------
 
-            db = conn.execute(text("SELECT DB_NAME()")).scalar()
-            record(f"Database: {EXPECTED_DB}", db == EXPECTED_DB,
-                   "" if db == EXPECTED_DB else f"connected to '{db}'")
+            query_result = conn.execute(
+                text("SELECT 1 + 1")
+            ).scalar()
 
-            found = {row[0] for row in conn.execute(
-                text("SELECT name FROM sys.schemas WHERE name IN ('raw', 'clean', 'analytics')"))}
+            record(
+                "SQL query execution",
+                query_result == 2
+            )
+
+            # ------------------------------------------------
+            # Test 3: SQL Server version
+            # ------------------------------------------------
+
+            version = conn.execute(
+                text("SELECT @@VERSION")
+            ).scalar().splitlines()[0]
+
+            major_version = int(
+                conn.execute(
+                    text(
+                        "SELECT SERVERPROPERTY('ProductMajorVersion')"
+                    )
+                ).scalar()
+            )
+
+            record(
+                "Supported SQL Server version",
+                major_version >= MIN_SQL_SERVER_MAJOR_VERSION,
+                version
+            )
+
+            # ------------------------------------------------
+            # Test 4: Database context
+            # ------------------------------------------------
+
+            database = conn.execute(
+                text("SELECT DB_NAME()")
+            ).scalar()
+
+            record(
+                f"Database: {EXPECTED_DB}",
+                database == EXPECTED_DB
+            )
+
+            # ------------------------------------------------
+            # Tests 5-7: Required schemas
+            # ------------------------------------------------
+
+            schema_query = text("""
+                SELECT name
+                FROM sys.schemas
+                WHERE name IN ('raw', 'clean', 'analytics')
+            """)
+
+            found_schemas = {
+                row[0]
+                for row in conn.execute(schema_query)
+            }
+
             for schema in REQUIRED_SCHEMAS:
-                record(f"Schema: {schema}", schema in found)
 
-            df = pd.read_sql(text("SELECT name, schema_id FROM sys.schemas"), conn)
-            record("Pandas integration", isinstance(df, pd.DataFrame) and not df.empty)
+                record(
+                    f"Schema: {schema}",
+                    schema in found_schemas
+                )
+
+            # ------------------------------------------------
+            # Test 8: Pandas integration
+            # ------------------------------------------------
+
+            df = pd.read_sql(
+                text("""
+                    SELECT
+                        name AS schema_name,
+                        schema_id
+                    FROM sys.schemas
+                    WHERE name IN (
+                        'raw', 'clean', 'analytics'
+                    )
+                    ORDER BY name
+                """),
+                conn
+            )
+
+            pandas_ok = (
+                isinstance(df, pd.DataFrame)
+                and len(df) == len(REQUIRED_SCHEMAS)
+                and set(df["schema_name"]) == set(REQUIRED_SCHEMAS)
+            )
+
+            record("Pandas integration", pandas_ok)
+
+    except (
+        DatabaseConfigError,
+        DatabaseConnectionError
+    ) as exc:
+
+        record("Database configuration or connection", False)
+        print(f"       {exc}")
+
     except SQLAlchemyError as exc:
-        record("Test queries", False, type(exc).__name__)
 
+        record("Database operation", False)
+        print(f"       {explain_error(exc)}")
+
+    except Exception as exc:
+
+        record(
+            "Unexpected integration test error",
+            False,
+            type(exc).__name__
+        )
+
+    finally:
+
+        # Release pooled database connections
+        if engine is not None:
+            engine.dispose()
+
+    # --------------------------------------------------------
+    # Test Summary
+    # --------------------------------------------------------
+
+    passed = results.count(True)
     failed = results.count(False)
-    print("\nRESULT: " + ("ALL CONNECTIVITY TESTS PASSED" if not failed else f"{failed} TEST(S) FAILED"))
-    return 0 if not failed else 1
 
+    print()
+    print("=" * 60)
+    print(f"Tests executed : {len(results)}")
+    print(f"Tests passed   : {passed}")
+    print(f"Tests failed   : {failed}")
+    print("=" * 60)
+
+    if failed == 0 and passed == 8:
+
+        print("RESULT: ALL CONNECTIVITY TESTS PASSED")
+
+        return 0
+
+    print("RESULT: CONNECTIVITY TESTS FAILED")
+
+    return 1
+
+
+# ============================================================
+# 3. Script Entry Point
+# ============================================================
 
 if __name__ == "__main__":
     sys.exit(main())

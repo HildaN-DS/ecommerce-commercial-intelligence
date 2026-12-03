@@ -75,14 +75,62 @@ Verify with: `SELECT name FROM sys.schemas WHERE name IN ('raw','clean','analyti
 3. `.env` is git-ignored and must never be committed. Only `.env.example`, with placeholder values, is version controlled.
 
 ## Verification
-- **Python:** from the project root, with the environment active, run `python src\test_connection.py`. It checks the connection, query execution, the SQL Server version, the current database and the three schemas, and pandas integration. It exits with code 1 if any check fails.
-- **Power BI Desktop:** Get data → SQL Server, using the same server as `DB_SERVER`, database `EcommerceAnalytics`, Import mode, Windows authentication. Under Advanced options, run the query below and approve the native query prompt (it is read-only). Expected result: three rows (`raw`, `clean`, `analytics`). Evidence: `assets/powerbi_sql_connection_test.png`.
 
-  ```sql
-  SELECT name AS schema_name, schema_id
-  FROM sys.schemas
-  WHERE name IN ('raw', 'clean', 'analytics');
-  ```
+Run the following commands from the project root
+with the virtual environment active.
+
+### 1. Python environment verification
+
+```powershell
+python src/check_environment.py
+```
+
+Verifies the project-specific virtual environment,
+required Python packages and supported SQL Server
+ODBC drivers.
+
+### 2. Dependency compatibility
+
+```powershell
+python -m pip check
+```
+
+Expected result:
+
+    No broken requirements found.
+
+### 3. Database connectivity
+
+```powershell
+python src/test_connection.py
+```
+
+Verifies:
+
+- SQL Server connectivity
+- SQL query execution
+- Supported SQL Server version
+- Correct database context
+- Required database schemas
+- Pandas integration
+
+Expected result:
+
+    Tests executed : 8
+    Tests passed   : 8
+    Tests failed   : 0
+    RESULT: ALL CONNECTIVITY TESTS PASSED
+
+### Security note
+
+The project uses Windows Authentication and encrypted
+database communication.
+
+DB_TRUST_SERVER_CERT=yes is permitted only for trusted
+local development environments. Production environments
+should use a properly validated server certificate.
+
+The .env file must not be committed to version control.
 
 ## Connectivity test results
 Run on: 3 Dec 2026 · Command: `python src\test_connection.py`

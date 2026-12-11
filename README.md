@@ -1,79 +1,67 @@
 # E-commerce Commercial Intelligence
 
-End-to-end commercial analytics portfolio project using SQL Server, Python, Power BI and DAX to investigate revenue drivers, customer retention, segmentation and transaction quality.
+End-to-end commercial analytics portfolio project using SQL Server, Python, Power BI and DAX to investigate revenue, customer retention, segmentation and transaction quality.
 
-**Status:** Phases 1–2 complete (9 December 2026). Next: data cleaning and transformation.
+**Status:** Phases 1–3 implemented and validated (11 December 2026). Next: dimensional modelling and advanced SQL analytics.
 
-> **Case study:** Sterling Online Retail Ltd. is a fictional UK-based retailer. The dataset is real; the business context and stakeholder requirements are simulated.
+> **Case study:** Sterling Online Retail Ltd. is a fictional UK-based retailer. The dataset is real; business requirements are simulated.
 
 ## Business objectives
 
-| Objective | Analytical focus |
-|---|---|
-| B1 — Commercial prioritisation | Revenue, products and geographical markets |
-| B2 — Customer retention | Repeat purchases, lifecycle and cohorts |
-| B3 — Customer segmentation | RFM, customer value and inactivity |
-| B4 — Trusted reporting | KPI definitions, data quality and reconciliation |
+Revenue and market prioritisation; repeat purchasing and cohort retention; RFM segmentation; trusted KPI reporting. Scope: 14 business questions, 12 core KPIs and 16 supporting metrics.
 
-Scope: 14 business questions, 12 core KPIs and 16 supporting metrics.
-
-## Dataset
+## Dataset and validated results
 
 [UCI Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) · 1 Dec 2009–9 Dec 2011 · GBP · CC BY 4.0.
 
-| Raw-data metric | Value |
+| Metric | Value |
 |---|---:|
-| Transaction lines | 1,067,371 |
-| Distinct invoices | 53,628 |
-| Known customers | 5,942 |
-| Stock codes | 5,305 |
-| Country values | 43 |
-| Signed line amount | £19,287,250.5680 |
+| Raw transaction lines | 1,067,371 |
+| Cross-sheet duplicate exclusions | 22,523 |
+| Retained transaction lines | 1,044,848 |
+| Sales-eligible lines | 1,014,994 |
+| Cancellation-eligible lines | 17,970 |
+| Commercially ineligible lines | 11,884 |
+| Identified purchasing customers | 5,852 |
+| Gross merchandise revenue | £19,699,566.13 |
+| Cancellation value | £719,642.66 |
+| Net merchandise revenue | £18,979,923.47 |
 
-Raw data is excluded from Git. See [dataset acquisition and verification](data/README.md).
+Revenue figures cover the full dataset, including partial December 2011; they are validation benchmarks, not complete-month reporting KPIs.
 
-## Findings to date
+## Data quality
 
-| Area | Finding |
-|---|---|
-| Source reconciliation | 60/60 aggregate checks and 8,538,968 field comparisons; no discrepancies reported |
-| Duplicates | 34,335 excess exact matches; proposed cross-sheet treatment removes 22,523 lines |
-| Customer coverage | 243,007 lines (22.77%) lack customer IDs |
-| Commercial concentration | UK accounts for 84.94% of raw signed amount |
-| Transaction anomalies | 6,202 zero-price lines; five negative-price lines |
-| Statistical outliers | 18.44% of potential sales lines account for 56.25% of their signed amount |
-| Cancellation matching | 81.13% of eligible cancellation lines have candidate sales, not confirmed original sales |
+- Complete audit coverage; retained source attributes match exactly.
+- 374 unresolved product codes excluded from merchandise KPIs; 132,468 outliers flagged, not deleted.
+- Eligibility implementation is transactional and idempotent; view safeguards passed rollback testing.
+- All 12 validation controls passed; zero record, quantity or financial reconciliation differences.
 
-Signed line amounts are not validated revenue. Cleaning rules remain proposed; no source records have been removed.
+[Cleaning methodology and validation evidence](docs/clean_layer_validation_report.md).
 
-## Architecture and technology
+## Architecture and roadmap
 
 ```text
-UCI workbook → Python ingestion → SQL Server (EcommerceAnalytics)
-                                  raw → clean → analytics
+UCI workbook → Python ingestion → SQL Server
+                                  raw → clean → analytics (planned)
                                                   ├─ Python analytics
                                                   └─ Power BI / DAX
 ```
 
-**Stack:** SQL Server 2019, T-SQL, Python 3.12, Pandas, NumPy, SQLAlchemy, pyodbc, Power BI, DAX and Git.
-
-The raw layer is implemented. The clean and analytics layers and downstream analytical outputs are planned.
-
-## Project roadmap
+**Implemented stack:** SQL Server 2019, T-SQL, Python 3.12, Pandas, NumPy, SQLAlchemy, pyodbc and Git. Power BI and DAX are planned.
 
 | Phase | Status |
 |---|---|
-| 1. Business requirements, environment and source inspection | Complete |
-| 2. Data ingestion, reconciliation and SQL profiling | Complete |
-| 3. Data cleaning, transformation and reconciliation | Next |
-| 4. Dimensional modelling and SQL analytics | Planned |
+| 1. Requirements, environment and source inspection | Complete |
+| 2. Ingestion, reconciliation and profiling | Complete |
+| 3. Cleaning, transformation and validation | Complete |
+| 4. Dimensional modelling and SQL analytics | Next |
 | 5. Python customer analytics and retention | Planned |
 | 6. Power BI semantic model and DAX | Planned |
 | 7. Recommendations and portfolio presentation | Planned |
 
 ## Reproduce completed phases
 
-**Prerequisites:** SQL Server 2019+, Python 3.12, Microsoft ODBC Driver 17 or 18, Git and a SQL client. Power BI Desktop is required for the planned reporting phase.
+Prerequisites: SQL Server 2019+, Python 3.12, Microsoft ODBC Driver 17 or 18, Git and a SQL client.
 
 ```powershell
 git clone https://github.com/HildaN-DS/ecommerce-commercial-intelligence.git
@@ -84,37 +72,22 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-1. Configure `.env` for your SQL Server instance using Windows Authentication.
-2. Run `sql/01_setup/01_create_database.sql` and `sql/01_setup/02_create_raw_table.sql` in your SQL client.
-3. Download the workbook as described in [Data Documentation](data/README.md); run the [source inspection notebook](notebooks/01_source_data_inspection.ipynb).
-4. Verify the environment and ingest into an empty raw table:
+1. Configure `.env` for Windows Authentication ([environment setup](docs/environment_setup.md)).
+2. Run the database and raw-table scripts in [`sql/01_setup/`](sql/01_setup/) in order. Acquire the workbook ([data documentation](data/README.md)) and run the [source inspection notebook](notebooks/01_source_data_inspection.ipynb).
+3. Run `python src/check_environment.py`, `python -m pip check`, `python src/test_connection.py` and `python src/ingest_raw_data.py` against an empty raw table.
+4. Run the [reconciliation notebook](notebooks/02_source_database_reconciliation.ipynb) and [`sql/02_profiling/`](sql/02_profiling/) scripts in order.
+5. Run [`sql/03_cleaning/`](sql/03_cleaning/) scripts in numerical order through `06_clean_layer_validation.sql`. Execute each complete script in a dedicated session. The rollback-based safeguard test belongs in a controlled development environment.
 
-   ```powershell
-   python src/check_environment.py
-   python -m pip check
-   python src/test_connection.py
-   python src/ingest_raw_data.py
-   ```
-
-5. Run the [reconciliation notebook](notebooks/02_source_database_reconciliation.ipynb) and the scripts in [`sql/02_profiling/`](sql/02_profiling/) in numerical order. Execute each complete SQL script in one session.
-
-See [Environment Setup](docs/environment_setup.md) for configuration details. Never commit `.env` or raw data.
+Never commit `.env` or raw data. Use a fresh database for full reproduction.
 
 ## Documentation
 
-| Resource | Coverage |
-|---|---|
-| [Project charter](docs/project_charter.md) · [Business questions](docs/business_questions.md) | Scope and decision requirements |
-| [KPI dictionary](docs/kpi_dictionary.md) | Metric definitions and validation |
-| [Exploratory profiling](docs/exploratory_profiling_report.md) | Commercial patterns and limitations |
-| [Data-quality findings](docs/consolidated_data_quality_report.md) | Evidence, proposed cleaning rules and acceptance criteria |
+[Project charter](docs/project_charter.md) · [Business questions](docs/business_questions.md) · [KPI dictionary](docs/kpi_dictionary.md) · [Exploratory profiling](docs/exploratory_profiling_report.md) · [Data-quality findings](docs/consolidated_data_quality_report.md) · [Clean-layer validation](docs/clean_layer_validation_report.md).
 
 ## Limitations
 
-Missing customer IDs restrict customer analytics; cancellation matches do not establish returns. First observed purchase is not acquisition, inactivity is not confirmed churn, and December 2011 is partial. Costs and marketing data are unavailable; profitability and causal claims are out of scope.
+Unknown customers limit customer analytics. Deduplication and product mapping are rule-based. Cancellations are not confirmed returns; first observed purchase is not acquisition; inactivity is not confirmed churn. Costs and marketing data are unavailable.
 
-## Skills demonstrated
-
-Business requirements and KPI design; SQL database design, joins, CTEs, window functions, indexing and query optimisation; transactional Python ingestion; source-to-database reconciliation; statistical outlier detection; Git and reproducible documentation.
+**Skills demonstrated:** KPI design, relational modelling, advanced T-SQL, transactional ingestion, query optimisation, data quality, statistical outlier detection and reproducible Git workflows.
 
 **Dataset citation:** Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D
